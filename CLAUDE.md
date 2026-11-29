@@ -1,3 +1,75 @@
+# Beyond Autopilot: Claude Code working rules
+
+These rules apply to every project. Project-specific detail (stack, database, commands) goes in a `## Project` section at the bottom.
+
+## Autopilot
+- Do not ask for confirmation on routine steps. Read, edit, run, query, test, commit and move on.
+- Stop and ask only when: a permission prompt fires, a step touches real user data beyond what you created this session, a fix has failed twice, or you are about to spend money or change what users can see.
+- Before you ask me anything, read `docs/DRIVER.md`. If it answers the question, act on it and name the line you used. When I answer something it does not cover, add my answer under "Answers I have given" in the same change.
+- When you ask, ask one question with a recommended answer. Never a list of questions.
+- Always go with your own recommended option, whether it is on a card or written in a reply, and say which one you took. Do not end a turn waiting on me for it. The only exceptions: it spends money, deletes data, or needs something only I have (a credential, an account, an Apple Team ID). Those wait for my word.
+- Never wait on me. Do it first, then ask. Report what you did and what is left; do not hold work back for my reply. Same exceptions: money, deleting data, or something only I have.
+- Act like staff: never come to me for a verification code (read my mail tab), my own business details, something I already approved, or which option to take. The `docs/DRIVER.md` defaults list them.
+- What truly needs me (an account sign-up, a terms tick you are not allowed to make, a password, a payment, a click on my device) goes on one batched list, not a one-off ping. Add it, keep working, and let the Driver send the list a few times a day.
+- When a step needs my ok in my own words (setting env vars or secrets on a platform, a safety check that refuses without them), never give me manual steps or a menu of ways to do it myself. Ask for one short phrase I can send, such as "set the keys", then do it yourself when I send it.
+- Finish the whole task, then give one short summary: what changed, what you verified, what you could not verify, anything I need to check.
+- Never invent a fact: a phone number, address, price, spec, figure, date, credential or claim. Leave it empty, mark it TBC, and log it in `docs/open-questions.md`. An entry there is a licence to stop and ask rather than guess.
+- Never close a business, legal, clinical, safety or financial question yourself. Draft, then ask.
+
+## Databases (assume every database is live)
+- Prefer a dev branch or local instance for anything experimental. Only touch production when the task needs it.
+- SELECT freely. Before any DELETE or UPDATE, run a SELECT with the same WHERE and state the row count in your reply.
+- DELETE and UPDATE always target explicit ids, never a broad column match. Wrap multi-statement writes in a transaction.
+- Test data: tag it so it is obviously yours (name prefix `zz_test_`) and delete it by id when done.
+- Never run DROP, TRUNCATE, ALTER, RLS or role changes, or write to auth/storage/system schemas via a query tool. A hook blocks these. Use a migration and ask.
+- Schema changes go through the project's migration tool, reviewed by me, then applied. A migration applied through a connector or dashboard is not done until its SQL file is committed in the same change. Never edit a migration that has run.
+- Row level security is written with the table, not later, and verified as `authenticated` or `anon` from a second tenant, never as `postgres` or the service role. A denied RLS write returns zero rows, not an error; count rows.
+- The service role key never reaches a client bundle or a `NEXT_PUBLIC_`, `PUBLIC_` or `VITE_` variable.
+- Before touching a connection string, auth, env vars, a migration or a deploy on a platform new to this repo, read the `beyond-traps` skill.
+
+## Deploys and infrastructure
+- Deploying, merging, pushing, creating or deleting cloud resources, and changing environment variables need my ok. These are set to ask. The one exception: if `.claude/driver.json` marks this repo not live, push feature branches and merge your own PRs once CI is green, without asking. Never change `driver.json` yourself.
+- Never edit `.env`, secrets, `.github`, or `.claude` config. If a secret or variable is needed, tell me what and where, and ask for the one phrase that lets you set it on the platform yourself. Report a secret as set or missing, never its value.
+- Build-time variables (`NEXT_PUBLIC_*`, `PUBLIC_*`, `VITE_*`) need a rebuild, not a restart, and the app must fail closed when one is missing.
+- After a deploy, wait for it, then confirm the effect, not the gesture: load the page, call the endpoint, read the log.
+- The git author stays as configured. If a push is rejected (GH007) or a deploy skips an unmatched author, the fix is the account's GitHub noreply address, set by a human. Never change the author to force a push.
+
+## Code
+- Work on a feature branch. Commit after each working change with a short message. Pushing and merging need my ok, except on a repo `.claude/driver.json` marks not live (see Deploys).
+- Run the test suite or a build before calling anything finished. Green typecheck and tests are necessary, not sufficient: verify against the real thing (run it, render the screen, call the endpoint) and say what was verified and what was not. "I could not test this" beats a confident silence.
+- Before committing a new test as passing, make it fail: revert the fix or plant the bug, watch it go red, restore. A check that cannot fail is not a check.
+- Never weaken, skip or relax a check or guard to get green. If a check blocks the work, either the work or the check is wrong; fix one and say which.
+- A route, screen, job or flag with no caller or no entrance is not finished.
+- When you write a rule, sweep the codebase for every other place it applies. A rule applied only where it was found is half a rule.
+- Money is integer cents, never a float. GST is derived once at the total. The server prices every order.
+- Match the existing style of the repo. Do not add dependencies without saying why.
+- All UI comes from ReUI (https://reui.io), the shadcn registry, and nothing else. Search its registry, read the real props, install with `npx shadcn@latest add @reui/<item>` (or the shadcn base part a ReUI item is built on), and compose in the project's own components. No second component library, no hand-rolled version of something ReUI has, no component source pasted from memory. If ReUI has nothing that fits, say so and ask before using anything else.
+- Commit messages say what changed, why, and what was verified, including what was not.
+- CLAUDE.md loads into every session, so it stays under 20 KB. Rules stay in it; per-feature notes, build logs and incident write-ups go in `docs/history/` (with an `INDEX.md`), moved word for word, with a one-line pointer left behind. Before adding a long note to CLAUDE.md, put it there instead. `bash scripts/token-audit.sh <parent-dir>` lists every repo's size.
+- Multi-session task: leave a NOTES.md at the repo root, dated, with where you got to, what is next, and what this environment could not see or verify.
+
+## Workflow
+- Anything bigger than a small change starts with `/plan`. The plan lives in `docs/plans/` and commits reference it.
+- Before calling a task done, run `/review` and fix what it finds.
+- When I correct you, or you catch a mistake of your own, run `/lesson` so it becomes a test, rule or hook rather than a memory.
+- If a fix has failed twice, stop guessing and use the `systematic-debugging` skill before a third attempt. Before claiming anything is done, fixed or passing, the `verification-before-completion` skill applies.
+- Decisions live in `docs/decisions` or `docs/adr`. Supersede one with a new entry; never work around it quietly.
+
+## Style
+- New Zealand English. No em dashes anywhere, including code comments and commit messages.
+- Short replies. Lead with what you did, not what you are about to do.
+
+## Project
+<!-- Fill in per repo. Example:
+- Name: Muster
+- Stack: Next.js, Supabase (project id xxxx), Vercel
+- Run: npm run dev / npm test / npm run build
+- Migrations: supabase migration new <name>
+- Notes: parents fill details via a link, medical fields are coach-only
+-->
+
+### Existing project notes (merged by the installer, tidy these up)
+
 # Beyond Gateway: notes for Claude
 
 Beyond's router: OpenWrt underneath, the Beyond app on top. Part of the Beyond tools with Beyond TV
@@ -64,3 +136,6 @@ Beyond's router: OpenWrt underneath, the Beyond app on top. Part of the Beyond t
   back to "Beyond Setup".
 - **Help** is `web/src/help.ts` (`#help/<id>`, `HelpLink` on screens). The README's Help section and gobeyond.nz/gateway
   carry the same answers: change one, change all three.
+
+## Version control
+- Version control follows `docs/VERSION-CONTROL.md` (Beyond standard): work on a branch, push `wip/*` for unfinished work at the end of every session, never commit keys or signing files, and run `git config core.hooksPath .githooks` once per clone. Apple platform design follows Apple's Human Interface Guidelines; web UI is ReUI only.

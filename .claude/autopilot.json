@@ -1,0 +1,5 @@
+{
+  "version": "2026.11.06.1",
+  "source": "scripts/enforcement-audit.sh --create",
+  "installed_at": "2026-11-29T14:19:00Z"
+}
